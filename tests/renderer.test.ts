@@ -103,3 +103,17 @@ describe("renderSession", () => {
     expect(without).toContain("answer");
   });
 });
+
+describe("empty turns", () => {
+  it("drops a turn that has nothing visible under its heading", () => {
+    const s = session({
+      turns: [
+        turn({ role: "assistant", timestamp: "2026-07-06T18:05:30Z", tools: [{ name: "Bash", input: {} }] }),
+        turn({ role: "assistant", timestamp: "2026-07-06T18:06:30Z", text: "answer" }),
+      ],
+    });
+    const md = renderSession(s, { includeTools: false, includeThinking: false });
+    expect(md.match(/## Claude/g)).toHaveLength(1);
+    expect(renderSession(s, ALL).match(/## Claude/g)).toHaveLength(2);
+  });
+});

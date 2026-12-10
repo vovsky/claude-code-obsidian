@@ -42,7 +42,8 @@ function renderTurn(turn: Turn, opts: RenderOptions): string {
   if (opts.includeTools) {
     for (const tool of turn.tools) parts.push(toolCallout(tool));
   }
-  if (parts.length === 1 && !turn.text) return parts[0];
+  // nothing visible under the heading (e.g. a tool-only turn with tools hidden): drop the turn
+  if (parts.length === 1) return "";
   return parts.join("\n\n");
 }
 

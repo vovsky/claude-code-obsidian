@@ -35,6 +35,7 @@ export function parseSession(jsonl: string, sessionId: string, fallbackProject: 
     turns: [],
   };
   let summaryTitle: string | null = null;
+  let customTitle: string | null = null;
 
   for (const raw of jsonl.split("\n")) {
     if (!raw.trim()) continue;
@@ -49,6 +50,11 @@ export function parseSession(jsonl: string, sessionId: string, fallbackProject: 
 
     if (rec.type === "ai-title" && typeof rec.aiTitle === "string") {
       session.title = rec.aiTitle;
+      continue;
+    }
+    if (rec.type === "custom-title" && typeof rec.customTitle === "string") {
+      // written by /rename; the latest one wins and overrides the generated title
+      customTitle = rec.customTitle.trim() || null;
       continue;
     }
     if (rec.type === "summary" && typeof rec.summary === "string") {
@@ -74,7 +80,8 @@ export function parseSession(jsonl: string, sessionId: string, fallbackProject: 
     session.turns.push(turn);
   }
 
-  if (!session.title && summaryTitle) session.title = summaryTitle;
+  if (customTitle) session.title = customTitle;
+  else if (!session.title && summaryTitle) session.title = summaryTitle;
   return session;
 }
 

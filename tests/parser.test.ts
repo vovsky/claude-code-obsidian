@@ -165,3 +165,15 @@ describe("hasConversation", () => {
     expect(hasConversation(empty)).toBe(false);
   });
 });
+
+describe("custom titles", () => {
+  it("prefers the latest custom-title (from /rename) over ai-title, whatever the order", () => {
+    const jsonl = [
+      line({ type: "custom-title", customTitle: "first name" }),
+      line({ type: "ai-title", aiTitle: "AI title" }),
+      line({ type: "custom-title", customTitle: "my-session" }),
+      line({ type: "ai-title", aiTitle: "AI title" }),
+    ].join("\n");
+    expect(parseSession(jsonl, "s1", "proj").title).toBe("my-session");
+  });
+});

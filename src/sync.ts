@@ -29,8 +29,11 @@ export interface SyncResult {
   errors: string[];
 }
 
+// Bump when parsing or rendering changes, so every note is regenerated on the next sync.
+const RENDER_VERSION = 2;
+
 export function renderSettingsKey(settings: SyncSettings): string {
-  return `tools:${settings.includeTools}|thinking:${settings.includeThinking}`;
+  return `v${RENDER_VERSION}|tools:${settings.includeTools}|thinking:${settings.includeThinking}`;
 }
 
 export function invalidateAll(state: SyncState): void {
