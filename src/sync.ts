@@ -8,6 +8,17 @@ export interface VaultAdapter {
   createFolder(path: string): Promise<void>;
   write(path: string, content: string): Promise<void>;
   rename(oldPath: string, newPath: string): Promise<void>;
+  /** The `session:` id in the frontmatter of an existing note, or null if it has none. */
+  sessionIdOf(path: string): Promise<string | null>;
+}
+
+const SESSION_LINE = /^session:\s*"?([^"\n]+?)"?\s*$/m;
+
+export function sessionIdFromNote(content: string): string | null {
+  if (!content.startsWith("---")) return null;
+  const end = content.indexOf("\n---", 3);
+  const match = SESSION_LINE.exec(end === -1 ? content : content.slice(0, end));
+  return match ? match[1] : null;
 }
 
 export interface FileState {
@@ -68,7 +79,7 @@ export class SyncEngine {
         const projectName = sanitizeName(session.project ?? "") || file.projectFolder;
         const folder = `${settings.targetFolder}/${projectName}`;
         let notePath = `${folder}/${noteBaseName(session)}.md`;
-        notePath = this.resolveCollision(notePath, file.path, session.id, state, prev?.notePath);
+        notePath = await this.resolveCollision(notePath, file.path, session.id, state, prev?.notePath);
 
         await this.ensureFolder(settings.targetFolder);
         await this.ensureFolder(folder);
@@ -92,19 +103,23 @@ export class SyncEngine {
     if (!this.vault.exists(path)) await this.vault.createFolder(path);
   }
 
-  private resolveCollision(
+  private async resolveCollision(
     notePath: string,
     sourcePath: string,
     sessionId: string,
     state: SyncState,
     prevNotePath: string | undefined
-  ): string {
+  ): Promise<string> {
     const ownedByOther = Object.entries(state).some(
       ([src, st]) => src !== sourcePath && st.notePath === notePath
     );
-    const untrackedExisting =
-      !ownedByOther && notePath !== prevNotePath && this.vault.exists(notePath);
-    if (!ownedByOther && !untrackedExisting) return notePath;
+    if (!ownedByOther) {
+      const untrackedExisting = notePath !== prevNotePath && this.vault.exists(notePath);
+      if (!untrackedExisting) return notePath;
+      // A note we have no record of. If it is this session's own note (written by an earlier
+      // run whose state was lost, e.g. on another device), adopt it instead of duplicating.
+      if ((await this.vault.sessionIdOf(notePath)) === sessionId) return notePath;
+    }
     return notePath.replace(/\.md$/, ` (${sessionId.slice(0, 8)}).md`);
   }
 }

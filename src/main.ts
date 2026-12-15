@@ -7,11 +7,28 @@ import {
   DEFAULT_SETTINGS,
 } from "./settings";
 import { findSessionFiles } from "./discovery";
-import { SyncEngine, SyncState, VaultAdapter, invalidateAll, renderSettingsKey } from "./sync";
+import {
+  SyncEngine,
+  SyncState,
+  VaultAdapter,
+  invalidateAll,
+  renderSettingsKey,
+  sessionIdFromNote,
+} from "./sync";
+
+// Sync state is kept per device (vault-specific localStorage), not in data.json: a vault shared
+// between machines would otherwise have each machine overwrite the other's record.
+const LOCAL_STATE_KEY = "claude-code-sync-state";
+
+interface LocalState {
+  state: SyncState;
+  renderKey: string;
+}
 
 interface PersistedData {
   settings: ClaudeCodeSyncSettings;
-  state: SyncState;
+  /** Legacy (<= 1.0.3): state used to live here. Read once to seed the per-device state. */
+  state?: SyncState;
   renderKey?: string;
 }
 
@@ -57,7 +74,7 @@ export default class ClaudeCodeSyncPlugin extends Plugin {
       const engine = new SyncEngine(this.vaultAdapter(), (p) => fs.readFileSync(p, "utf8"));
       const result = await engine.run(files, this.settings, this.state);
       this.renderKey = currentRenderKey;
-      await this.savePersisted();
+      this.saveLocalState();
       if (result.errors.length > 0) {
         console.error("Claude Code Sync errors:", result.errors);
         new Notice(`Claude Code Sync: ${result.errors.length} session(s) failed to sync.`);
@@ -82,6 +99,11 @@ export default class ClaudeCodeSyncPlugin extends Plugin {
         if (existing instanceof TFile) await vault.modify(existing, content);
         else await vault.create(norm, content);
       },
+      sessionIdOf: async (p) => {
+        const file = vault.getAbstractFileByPath(normalizePath(p));
+        if (!(file instanceof TFile)) return null;
+        return sessionIdFromNote(await vault.cachedRead(file));
+      },
       rename: async (oldPath, newPath) => {
         const file = vault.getAbstractFileByPath(normalizePath(oldPath));
         if (file instanceof TFile) {
@@ -94,12 +116,35 @@ export default class ClaudeCodeSyncPlugin extends Plugin {
   async loadPersisted() {
     const data = (await this.loadData()) as Partial<PersistedData> | null;
     this.settings = { ...DEFAULT_SETTINGS, ...(data?.settings ?? {}) };
-    this.state = data?.state ?? {};
-    this.renderKey = data?.renderKey ?? "";
+    const local = this.app.loadLocalStorage(LOCAL_STATE_KEY) as Partial<LocalState> | null;
+    if (local && typeof local === "object" && local.state) {
+      this.state = local.state;
+      this.renderKey = local.renderKey ?? "";
+    } else {
+      // first run of this version on this device: seed from the legacy shared state, then
+      // drop that state from data.json
+      this.state = data?.state ?? {};
+      this.renderKey = data?.renderKey ?? "";
+      this.saveLocalState();
+      if (data?.state) await this.savePersisted();
+    }
   }
 
+  /** Settings only: they are shared by every device that opens the vault. */
   async savePersisted() {
-    const data: PersistedData = { settings: this.settings, state: this.state, renderKey: this.renderKey };
+    const data: PersistedData = { settings: this.settings };
     await this.saveData(data);
+  }
+
+  saveLocalState() {
+    const local: LocalState = { state: this.state, renderKey: this.renderKey };
+    this.app.saveLocalStorage(LOCAL_STATE_KEY, local);
+  }
+
+  /** data.json changed on disk (another device, via file sync): pick up its settings. */
+  async onExternalSettingsChange() {
+    const data = (await this.loadData()) as Partial<PersistedData> | null;
+    this.settings = { ...DEFAULT_SETTINGS, ...(data?.settings ?? {}) };
+    this.applyInterval();
   }
 }

@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { SyncEngine, SyncState, VaultAdapter, invalidateAll, renderSettingsKey } from "../src/sync";
+import {
+  SyncEngine,
+  SyncState,
+  VaultAdapter,
+  invalidateAll,
+  renderSettingsKey,
+  sessionIdFromNote,
+} from "../src/sync";
 import type { SessionFile } from "../src/discovery";
 
 class FakeVault implements VaultAdapter {
@@ -15,6 +22,10 @@ class FakeVault implements VaultAdapter {
   }
   async write(path: string, content: string): Promise<void> {
     this.files.set(path, content);
+  }
+  async sessionIdOf(path: string): Promise<string | null> {
+    const content = this.files.get(path);
+    return content === undefined ? null : sessionIdFromNote(content);
   }
   async rename(oldPath: string, newPath: string): Promise<void> {
     const content = this.files.get(oldPath);
@@ -238,5 +249,40 @@ describe("invalidateAll", () => {
       "/a.jsonl": { mtimeMs: -1, notePath: "A.md" },
       "/b.jsonl": { mtimeMs: -1, notePath: "B.md" },
     });
+  });
+});
+
+describe("lost or per-device state", () => {
+  it("adopts this session's existing note instead of writing a suffixed duplicate", async () => {
+    const vault = new FakeVault();
+    const engine = new SyncEngine(vault, () => sessionJsonl("Same title"));
+    await engine.run([file()], SETTINGS, {});
+    const before = [...vault.files.keys()];
+
+    // state lost (fresh device, or overwritten): same session synced again
+    const result = await engine.run([file({ mtimeMs: 2000 })], SETTINGS, {});
+    expect(result.synced).toBe(1);
+    expect([...vault.files.keys()]).toEqual(before);
+  });
+
+  it("still suffixes when the existing note belongs to a different session", async () => {
+    const vault = new FakeVault();
+    const engine = new SyncEngine(vault, () => sessionJsonl("Same title"));
+    await engine.run([file()], SETTINGS, {});
+    await engine.run(
+      [file({ path: "/src/proj/def-456.jsonl", sessionId: "def-456" })],
+      SETTINGS,
+      {}
+    );
+    expect(vault.files.size).toBe(2);
+    expect([...vault.files.keys()].some((k) => k.includes("(def-456)"))).toBe(true);
+  });
+});
+
+describe("sessionIdFromNote", () => {
+  it("reads the session id from frontmatter only", () => {
+    expect(sessionIdFromNote('---\nsession: "abc-123"\nproject: "x"\n---\n\n# T\n')).toBe("abc-123");
+    expect(sessionIdFromNote("# T\n\nsession: nope\n")).toBeNull();
+    expect(sessionIdFromNote('---\nproject: "x"\n---\n\nsession: "later"\n')).toBeNull();
   });
 });
