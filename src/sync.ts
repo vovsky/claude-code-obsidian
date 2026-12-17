@@ -41,7 +41,7 @@ export interface SyncResult {
 }
 
 // Bump when parsing or rendering changes, so every note is regenerated on the next sync.
-const RENDER_VERSION = 2;
+const RENDER_VERSION = 3;
 
 export function renderSettingsKey(settings: SyncSettings): string {
   return `v${RENDER_VERSION}|tools:${settings.includeTools}|thinking:${settings.includeThinking}`;

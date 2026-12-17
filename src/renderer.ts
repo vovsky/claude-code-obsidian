@@ -34,7 +34,8 @@ function frontmatter(session: Session): string {
 function renderTurn(turn: Turn, opts: RenderOptions): string {
   const speaker = turn.role === "user" ? "You" : "Claude";
   const time = turn.timestamp ? formatTime(turn.timestamp) : "";
-  const parts: string[] = [`## ${speaker}${time ? ` · ${time}` : ""}`];
+  // H5: a small label, so headings inside Claude's own replies (## …) stay more prominent
+  const parts: string[] = [`##### ${speaker}${time ? ` · ${time}` : ""}`];
   if (opts.includeThinking) {
     for (const t of turn.thinking) parts.push(callout("thinking", "Thinking", t));
   }
@@ -50,7 +51,9 @@ function renderTurn(turn: Turn, opts: RenderOptions): string {
 function formatTime(iso: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "";
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const two = (n: number) => String(n).padStart(2, "0");
+  // local date and time: sessions often span several days
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
 function callout(kind: string, title: string, body: string): string {

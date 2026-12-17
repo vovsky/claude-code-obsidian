@@ -57,8 +57,8 @@ describe("renderSession", () => {
       }),
       ALL
     );
-    expect(md).toContain("## You · 18:04\n\nhi");
-    expect(md).toContain("## Claude · 18:05\n\nhello");
+    expect(md).toContain("##### You · 2026-07-06 18:04\n\nhi");
+    expect(md).toContain("##### Claude · 2026-07-06 18:05\n\nhello");
   });
 
   it("renders tool calls as collapsed callouts with a path hint", () => {

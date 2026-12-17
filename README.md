@@ -18,11 +18,11 @@ source: claude-code
 
 # Add MIT license and release workflow
 
-## You · 16:04
+##### You · 2026-07-07 16:04
 
 Add a LICENSE file and a GitHub Actions release workflow.
 
-## Claude · 16:05
+##### Claude · 2026-07-07 16:05
 
 Done — here's the license file and the workflow.
 
